@@ -1,11 +1,13 @@
 import type { User } from "@supabase/supabase-js";
 import { existsSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { presignUrl } from "~/server/s3-presign.server";
 import { getSupabaseServerClient } from "~/supabase/supabase.server";
 import {
+   type AltTextRequest,
    BLOG_IMAGE_CACHE_CONTROL,
    contentTypeFor,
    type SignRequest,
@@ -216,4 +218,27 @@ export async function signUploads(
          };
       }),
    };
+}
+
+/** The bytes of a file stored earlier, for describing it (the key is already checked). */
+export async function readStoredFile(
+   request: AltTextRequest,
+): Promise<{ bytes: Uint8Array; contentType: string }> {
+   const contentType = contentTypeFor(request.key);
+   if (request.storage === "local") {
+      const path = localStorageAvailable ? localPath(request.key) : undefined;
+      if (path == null) throw new BlogImageError("Local storage is dev-only.");
+      return { bytes: new Uint8Array(await readFile(path)), contentType };
+   }
+   const b2 = readB2Config();
+   if ("missing" in b2) {
+      throw new BlogImageError(`B2 isn't set up: ${b2.missing.join(", ")} missing.`);
+   }
+   const response = await fetch(b2.config.BUCKET_URL + request.key);
+   if (!response.ok) {
+      throw new BlogImageError(
+         `Couldn't read the image from B2 (HTTP ${response.status}).`,
+      );
+   }
+   return { bytes: new Uint8Array(await response.arrayBuffer()), contentType };
 }

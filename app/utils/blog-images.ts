@@ -98,7 +98,9 @@ export const VARIANT_KEY_PATTERN =
 /** The content type for a key, from its extension. */
 export function contentTypeFor(key: string): string {
    const extension = key.slice(key.lastIndexOf(".") + 1);
-   const format = Object.values(BLOG_IMAGE_FORMATS).find((f) => f.extension === extension);
+   const format = Object.values(BLOG_IMAGE_FORMATS).find(
+      (f) => f.extension === extension,
+   );
    return format?.type ?? "application/octet-stream";
 }
 
@@ -110,6 +112,25 @@ export const SignRequestSchema = z.object({
    keys: z.array(z.string().regex(VARIANT_KEY_PATTERN)).min(1).max(40),
 });
 export type SignRequest = z.infer<typeof SignRequestSchema>;
+
+export const AltTextRequestSchema = z.object({
+   storage: z.enum(["b2", "local"]),
+   /** An uploaded JPEG or PNG variant to describe. */
+   key: z
+      .string()
+      .regex(VARIANT_KEY_PATTERN)
+      .regex(/\.(?:jpg|png)$/),
+});
+export type AltTextRequest = z.infer<typeof AltTextRequestSchema>;
+
+/**
+ * The file to describe for alt text: a JPEG or PNG big enough to see detail
+ * (Claude scales anything much larger down anyway), else the biggest there is.
+ */
+export function altTextVariant(image: BlogImage): BlogImageVariant | undefined {
+   const fallback = image.sources.fallback;
+   return fallback.findLast((v) => v.width <= 1200) ?? fallback.at(0);
+}
 
 export const SignResponseSchema = z.object({
    uploads: z.array(
@@ -131,6 +152,8 @@ export interface SnippetOptions {
    displayWidth: number;
    linkFull: boolean;
    lazy: boolean;
+   /** Everything on one line, with spaces where the line breaks would be. */
+   singleLine: boolean;
 }
 
 const escapeAttribute = (value: string): string =>
@@ -159,6 +182,7 @@ function nearestVariant(
  *   `<picture>`.
  * - No line starts with `>`, which would turn into a blockquote.
  * - No blank lines, which would end the HTML block.
+ * With `singleLine`, the line breaks become single spaces.
  *
  * `width` and `height` are the size it's shown at, not the file's own size.
  * With the intrinsic size and only `img { max-width: 100% }` in the blog's CSS,
@@ -168,13 +192,20 @@ function nearestVariant(
 export function buildSnippet(image: BlogImage, options: SnippetOptions): string {
    // Never wider than the widest file, which can be up to 10% narrower than
    // the original (see chooseWidths); showing it wider would stretch it.
-   const widest = Math.min(image.width, image.sources.fallback.at(-1)?.width ?? Infinity);
+   const widest = Math.min(
+      image.width,
+      image.sources.fallback.at(-1)?.width ?? Infinity,
+   );
    const display = Math.max(1, Math.min(Math.round(options.displayWidth), widest));
    const displayHeight = Math.max(1, Math.round((display * image.height) / image.width));
    const sizes = `(max-width: ${display}px) 100vw, ${display}px`;
-   const indent = "\n  ";
+   // Between attributes, and between srcset candidates.
+   const indent = options.singleLine ? " " : "\n  ";
+   const candidateBreak = options.singleLine ? " " : "\n    ";
    const srcset = (variants: Array<BlogImageVariant>): string =>
-      variants.map((v) => `${escapeAttribute(v.url)} ${v.width}w`).join(`,${indent}  `);
+      variants
+         .map((v) => `${escapeAttribute(v.url)} ${v.width}w`)
+         .join(`,${candidateBreak}`);
    const source = (
       type: string,
       variants: Array<BlogImageVariant>,

@@ -28,6 +28,7 @@ export default [
    route("/wishlist", "routes/wishlist.tsx"),
    route("/wishlist/translate", "routes/wishlist-translate.ts"),
    route("/blog-images/sign", "routes/blog-images-sign.ts"),
+   route("/blog-images/alt-text", "routes/blog-images-alt-text.ts"),
    route("/blog-images/local/*", "routes/blog-images-local.ts"),
    // PostHog's endpoints, for this site and Nino's other apps.
    route("/relay/*", "routes/relay.ts"),

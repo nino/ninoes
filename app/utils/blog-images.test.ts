@@ -34,7 +34,13 @@ const photo: BlogImage = {
       fallback: variants(".jpg", widths),
    },
 };
-const options = { alt: "A cat", displayWidth: 800, linkFull: true, lazy: true };
+const options = {
+   alt: "A cat",
+   displayWidth: 800,
+   linkFull: true,
+   lazy: true,
+   singleLine: false,
+};
 
 describe("chooseWidths", () => {
    test("caps at the widest standard width", () => {
@@ -107,6 +113,18 @@ describe("buildSnippet", () => {
       ]);
    });
 
+   test("can put everything on one line", () => {
+      const oneLine = buildSnippet(photo, { ...options, singleLine: true });
+      expect(oneLine).not.toContain("\n");
+      expect(oneLine).not.toMatch(/>\s+</);
+      expect(oneLine).not.toMatch(/ {2}/);
+      expect(oneLine).toContain(
+         `, https://cdn.example/images/cat_ab12cd/cat_ab12cd_800.jpg 800w`,
+      );
+      // Same markup either way: only the whitespace inside tags differs.
+      expect(oneLine).toBe(snippet.replace(/\n +/g, " "));
+   });
+
    test("puts the HDR source first, behind a dynamic-range query", () => {
       const container = document.createElement("div");
       container.innerHTML = snippet;
@@ -142,10 +160,16 @@ describe("buildSnippet", () => {
 describe("variant keys", () => {
    test("the server accepts every key the page makes, even for tiny images", () => {
       for (const width of [9, 480, 2400] as const) {
-         expect(VARIANT_KEY_PATTERN.test(variantKey("cat_ab12cd", width, "avif"))).toBe(true);
+         expect(VARIANT_KEY_PATTERN.test(variantKey("cat_ab12cd", width, "avif"))).toBe(
+            true,
+         );
       }
-      expect(VARIANT_KEY_PATTERN.test(variantKey("cat_ab12cd", 800, "hdrAvif"))).toBe(true);
-      expect(VARIANT_KEY_PATTERN.test(variantKey("cat_ab12cd", "full", "jpg"))).toBe(true);
+      expect(VARIANT_KEY_PATTERN.test(variantKey("cat_ab12cd", 800, "hdrAvif"))).toBe(
+         true,
+      );
+      expect(VARIANT_KEY_PATTERN.test(variantKey("cat_ab12cd", "full", "jpg"))).toBe(
+         true,
+      );
    });
 
    test("rejects keys outside the image's own folder", () => {

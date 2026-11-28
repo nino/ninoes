@@ -9,11 +9,14 @@ import {
    localStorageAvailable,
    missingB2Config,
 } from "~/server/blog-images.server";
+import { z } from "zod";
 import {
+   altTextVariant,
    type BlogImage,
    buildSnippet,
    DEFAULT_DISPLAY_WIDTH,
    formatBytes,
+   variantKey,
 } from "~/utils/blog-images";
 import type { Route } from "./+types/blog-images";
 
@@ -25,7 +28,9 @@ export function meta({}: Route.MetaArgs): ReturnType<Route.MetaFunction> {
    return [{ title: "Blog images" }];
 }
 
-export async function loader({ request }: Route.LoaderArgs): Promise<{
+export async function loader({
+   request,
+}: Route.LoaderArgs): Promise<{
    allowed: boolean;
    missingB2: Array<string>;
    localAvailable: boolean;
@@ -40,11 +45,17 @@ export async function loader({ request }: Route.LoaderArgs): Promise<{
    };
 }
 
+const AltTextResponseSchema = z.object({
+   alt: z.string().optional(),
+   error: z.string().optional(),
+});
+
 interface Settings {
    displayWidth: number;
    linkFull: boolean;
    lazy: boolean;
    keepLocal: boolean;
+   singleLine: boolean;
 }
 
 interface Item {
@@ -55,7 +66,10 @@ interface Item {
    fraction: number | undefined;
    error: string | undefined;
    image: BlogImage | undefined;
+   /** Where the files went, which the alt text endpoint reads them back from. */
+   storage: "b2" | "local";
    alt: string;
+   writingAlt: boolean;
 }
 
 const isImageFile = (file: File): boolean =>
@@ -96,6 +110,7 @@ export default function BlogImages(): ReactNode {
       linkFull: true,
       lazy: true,
       keepLocal: !canUpload,
+      singleLine: false,
    });
    const [items, setItems] = React.useState<Array<Item>>([]);
    const [dragging, setDragging] = React.useState(false);
@@ -123,7 +138,9 @@ export default function BlogImages(): ReactNode {
             fraction: undefined,
             error: undefined,
             image: undefined,
+            storage,
             alt: "",
+            writingAlt: false,
          };
          added.push(item);
          queue.current = queue.current.then(() =>
@@ -161,7 +178,10 @@ export default function BlogImages(): ReactNode {
       }
    });
 
-   const toggle = (key: "linkFull" | "lazy" | "keepLocal", label: string): ReactNode => (
+   const toggle = (
+      key: "linkFull" | "lazy" | "keepLocal" | "singleLine",
+      label: string,
+   ): ReactNode => (
       <button
          type="button"
          className={chipClass(settings[key])}
@@ -179,8 +199,8 @@ export default function BlogImages(): ReactNode {
             <h1 className="font-title text-3xl">Blog images</h1>
             <p className="text-muted-fg">
                Drop a photo to get AVIF, WebP and JPEG at several widths, plus an HDR
-               AVIF for HDR photos, and a snippet to paste into a post. Encoding
-               happens in this browser; the files go straight to B2.
+               AVIF for HDR photos, and a snippet to paste into a post. Encoding happens
+               in this browser; the files go straight to B2.
             </p>
          </div>
 
@@ -234,7 +254,9 @@ export default function BlogImages(): ReactNode {
                   type="number"
                   min={100}
                   step={10}
-                  value={Number.isFinite(settings.displayWidth) ? settings.displayWidth : ""}
+                  value={
+                     Number.isFinite(settings.displayWidth) ? settings.displayWidth : ""
+                  }
                   onChange={(event) =>
                      setSettings((s) => ({
                         ...s,
@@ -248,6 +270,7 @@ export default function BlogImages(): ReactNode {
             <div className="flex flex-wrap gap-2">
                {toggle("linkFull", "Link to full size")}
                {toggle("lazy", "Lazy load")}
+               {toggle("singleLine", "Single line")}
                {localAvailable && toggle("keepLocal", "Keep files locally")}
             </div>
          </div>
@@ -258,7 +281,7 @@ export default function BlogImages(): ReactNode {
                   key={item.id}
                   item={item}
                   settings={settings}
-                  onAltChange={(alt) => updateItem(item.id, { alt })}
+                  onUpdate={(patch) => updateItem(item.id, patch)}
                />
             ))}
          </div>
@@ -269,11 +292,11 @@ export default function BlogImages(): ReactNode {
 function ImageCard({
    item,
    settings,
-   onAltChange,
+   onUpdate,
 }: {
    item: Item;
    settings: Settings;
-   onAltChange: (alt: string) => void;
+   onUpdate: (patch: Partial<Item>) => void;
 }): ReactNode {
    const { image } = item;
    const displayWidth = Number.isFinite(settings.displayWidth)
@@ -286,6 +309,7 @@ function ImageCard({
          displayWidth,
          linkFull: settings.linkFull,
          lazy: settings.lazy,
+         singleLine: settings.singleLine,
       });
 
    const copy = async (): Promise<void> => {
@@ -295,6 +319,36 @@ function ImageCard({
          toast.success(item.alt.trim() === "" ? "Copied, without alt text" : "Copied");
       } catch {
          toast.error("Couldn’t copy. Select the snippet and press ⌘C.");
+      }
+   };
+
+   const writeAlt = async (): Promise<void> => {
+      const variant = image && altTextVariant(image);
+      if (image == null || variant == null) return;
+      onUpdate({ writingAlt: true });
+      try {
+         const response = await fetch("/blog-images/alt-text", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+               storage: item.storage,
+               key: variantKey(image.name, variant.width, image.fallback),
+            }),
+         });
+         const body = AltTextResponseSchema.safeParse(
+            await response.json().catch(() => null),
+         );
+         if (!response.ok || !body.success || body.data.alt == null) {
+            throw new Error(
+               (body.success ? body.data.error : undefined) ??
+                  `Couldn’t write alt text (HTTP ${response.status})`,
+            );
+         }
+         onUpdate({ alt: body.data.alt });
+      } catch (error) {
+         toast.error(error instanceof Error ? error.message : String(error));
+      } finally {
+         onUpdate({ writingAlt: false });
       }
    };
 
@@ -348,14 +402,26 @@ function ImageCard({
                )
             )}
 
-            <input
-               type="text"
-               value={item.alt}
-               onChange={(event) => onAltChange(event.currentTarget.value)}
-               placeholder="Alt text: describe the image"
-               aria-label={`Alt text for ${item.fileName}`}
-               className={`h-10 ${inputClass}`}
-            />
+            <div className="flex gap-2">
+               <input
+                  type="text"
+                  value={item.alt}
+                  onChange={(event) => onUpdate({ alt: event.currentTarget.value })}
+                  placeholder="Alt text: describe the image"
+                  aria-label={`Alt text for ${item.fileName}`}
+                  className={`h-10 ${inputClass}`}
+               />
+               <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={image == null}
+                  isLoading={item.writingAlt}
+                  title="Ask Claude Sonnet 5.5 to describe the image"
+                  onClick={() => void writeAlt()}
+               >
+                  Write alt text
+               </Button>
+            </div>
 
             {image && snippet != null && (
                <>
@@ -363,10 +429,19 @@ function ImageCard({
                      readOnly
                      spellCheck={false}
                      value={snippet}
-                     rows={Math.min(14, snippet.split("\n").length)}
+                     rows={
+                        settings.singleLine
+                           ? 6
+                           : Math.min(14, snippet.split("\n").length)
+                     }
                      aria-label="Snippet"
                      onFocus={(event) => event.currentTarget.select()}
-                     className={`${inputClass} py-2 font-mono text-xs whitespace-pre`}
+                     className={`${inputClass} py-2 font-mono text-xs ${
+                        // One long line: wrap it on screen; the copied text has no breaks.
+                        settings.singleLine
+                           ? "break-all whitespace-pre-wrap"
+                           : "whitespace-pre"
+                     }`}
                   />
                   <div className="flex flex-wrap items-center gap-3">
                      <Button type="button" onClick={() => void copy()}>

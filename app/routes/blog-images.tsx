@@ -195,14 +195,7 @@ export default function BlogImages(): ReactNode {
 
    return (
       <div className="space-y-8">
-         <div className="space-y-2">
-            <h1 className="font-title text-3xl">Blog images</h1>
-            <p className="text-muted-fg">
-               Drop a photo to get AVIF, WebP and JPEG at several widths, plus an HDR
-               AVIF for HDR photos, and a snippet to paste into a post. Encoding happens
-               in this browser; the files go straight to B2.
-            </p>
-         </div>
+         <h1 className="font-title text-3xl">Blog images</h1>
 
          {!allowed && (
             <p className={`${cardClass} p-5`} role="alert">

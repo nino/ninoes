@@ -1,0 +1,10 @@
+name = "days-since"
+version = "0.1.0"
+defaultTargets = ["days-since"]
+
+[[lean_lib]]
+name = "DaysSince"
+
+[[lean_exe]]
+name = "days-since"
+root = "Main"

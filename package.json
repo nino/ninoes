@@ -12,7 +12,8 @@
       "lint:fix": "oxlint --type-aware --fix",
       "format": "prettier --write .",
       "fonts:cjk": "bun scripts/subset-cjk-fonts.ts",
-      "stargate": "bun scripts/stargate.ts"
+      "stargate": "bun scripts/stargate.ts",
+      "lean": "cd lean && lake exe days-since"
    },
    "dependencies": {
       "@anthropic-ai/sdk": "^1.19.0",

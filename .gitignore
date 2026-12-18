@@ -13,3 +13,6 @@
 # Local environment (Supabase keys)
 .env
 .env.sentry-build-plugin
+
+# Lean build output
+/lean/.lake/

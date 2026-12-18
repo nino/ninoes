@@ -15,6 +15,7 @@ Bun is the package manager, the runtime (dev server, build and production server
 - `bun run typecheck` — TypeScript type checking
 - `bun run lint` / `bun run lint:fix` — oxlint (type-aware; config in `.oxlintrc.json`)
 - `bun run format` — Prettier formatting
+- `bun run lean` — build and start the Lean service behind `/calendar` (needs elan; see below). Run it next to `bun run dev`.
 - `bun run test` — `bun test` with happy-dom and Testing Library, preloaded from `app/test/` (see `bunfig.toml`); test files live next to their subject as `*.test.{ts,tsx}` and import from `bun:test`. Its `vi` covers `fn`, `spyOn` and fake timers but not `stubGlobal`. All test files share one process and `mock.module` can't be undone, so mock only modules the test owns (render inside a memory router rather than mocking `react-router`), call `mock.module` before importing the subject with `await import()`, and restore any global you replace in `afterEach`.
 
 CI runs `bun run typecheck`, `bun run lint`, `bun run test` and `bun run build`, in that order. Run the same before pushing.
@@ -40,6 +41,12 @@ CI runs `bun run typecheck`, `bun run lint`, `bun run test` and `bun run build`,
 
 - Merging to `main` deploys to production on Fly (`.github/workflows/fly-deploy.yml`).
 - Every PR gets a preview app at `ninoes-pr-<number>.fly.dev` (`.github/workflows/fly-preview.yml`). Previews use the production database, so anything written through a preview is real data.
+
+## Lean calendar service (experiment)
+
+- `/calendar` (the “days since” ICS feed) is built by a Lean 4 service in `lean/`, using Lean’s own `Std.Http`. The loader in `app/routes/calendar-ics.ts` forwards the query to it on `127.0.0.1:3001` (`DAYS_SINCE_URL` overrides) and answers 502 if it’s down.
+- Install the toolchain with elan; `lean/lean-toolchain` pins the version. `lake build` in `lean/` also runs the `#guard` checks in `lean/DaysSince/Tests.lean`; CI runs it as its own job.
+- In production both run in the same Fly machine: `scripts/start.sh` starts the Lean binary and the Bun server and exits when either does. Lean binaries need glibc, so the final Docker image is `oven/bun:*-slim`, not Alpine.
 
 ## Wishlist
 

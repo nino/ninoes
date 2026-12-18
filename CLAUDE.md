@@ -46,7 +46,7 @@ CI runs `bun run typecheck`, `bun run lint`, `bun run test` and `bun run build`,
 
 - `/calendar` (the “days since” ICS feed) is built by a Lean 4 service in `lean/`, using Lean’s own `Std.Http`. The loader in `app/routes/calendar-ics.ts` forwards the query to it on `127.0.0.1:3001` (`DAYS_SINCE_URL` overrides) and answers 502 if it’s down.
 - Install the toolchain with elan; `lean/lean-toolchain` pins the version. `lake build` in `lean/` also runs the `#guard` checks in `lean/DaysSince/Tests.lean`; CI runs it as its own job.
-- In production both run in the same Fly machine: `scripts/start.sh` starts the Lean binary and the Bun server and exits when either does. Lean binaries need glibc, so the final Docker image is `oven/bun:*-slim`, not Alpine.
+- In production both run in the same Fly machine: `scripts/start.sh` runs the Bun server and keeps the Lean binary running next to it, restarting it if it crashes. It sets `LEAN_STACK_SIZE_KB`, because Lean’s default 1 GB thread stacks don’t fit in the 512 MB machine and the service dies at startup without it. Lean binaries need glibc, so the final Docker image is `oven/bun:*-slim`, not Alpine.
 
 ## Wishlist
 

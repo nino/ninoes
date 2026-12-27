@@ -56,7 +56,7 @@
       "@types/react": "^19.3.4",
       "@types/react-dom": "^19.3.0",
       "oxlint": "^1.98.0",
-      "oxlint-tsgolint": "^7.0.2009",
+      "oxlint-tsgolint": "^7.1.2000",
       "react-router-devtools": "^6.2.3",
       "tailwindcss": "^4.3.5",
       "typescript": "^7.0.2",
